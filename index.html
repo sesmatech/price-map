@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="price-map-release" content="2026-12-06-price-source">
+<meta name="price-map-release" content="2026-12-06-excel-export">
 <title>Price Map · خريطة الأسعار</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap">
 <style>
@@ -445,8 +445,10 @@ function downloadExcelMaster(){
   if(['Products','Competitors','Brands'].includes(tab))ws['!autofilter']={ref:ws['!ref']};
   XLSX.utils.book_append_sheet(wb,ws,tab);
  }
- XLSX.utils.book_set_sheet_visibility(wb,'_Snapshot',XLSX.consts.SHEET_HIDDEN);
- XLSX.utils.book_set_sheet_visibility(wb,'Local Images',XLSX.consts.SHEET_HIDDEN);
+ // SheetJS browser builds use 0 = visible, 1 = hidden, 2 = very hidden.
+ const HIDDEN=1;
+ XLSX.utils.book_set_sheet_visibility(wb,'_Snapshot',HIDDEN);
+ XLSX.utils.book_set_sheet_visibility(wb,'Local Images',HIDDEN);
  XLSX.writeFile(wb,'Price_Map_Sales_Master.xlsx',{compression:true});
 }
 function readPriceWorkbook(bytes){
