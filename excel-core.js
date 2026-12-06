@@ -2,8 +2,9 @@
 'use strict';
 const SPEC=Array.from({length:10},(_,i)=>'SPEC_'+(i+1));
 const common=['PRICE_EGP','PRICE_URL','PRICE_DATE','PRICE_STATUS','IMAGE_URL','SPEC_URL','ORIGIN_URL','SECOND_PRICE_URL','NOTE_AR','NOTE_EN',...SPEC];
+const PRICE_SOURCE='PRICE_SOURCE', INTERNAL='INTERNAL_PRICE_LIST';
 const templates={
- Products:['SKU','GROUP_ID','CATEGORY_ID','MODEL','PRODUCT_NAME',...common],
+ Products:['SKU','GROUP_ID','CATEGORY_ID','MODEL','PRODUCT_NAME',...common,PRICE_SOURCE],
  Competitors:['SKU','OUR_MODEL','CATEGORY_ID','BRAND_ID','BRAND','SLOT','ACTION','MODEL','PRODUCT_NAME',...common],
  Brands:['BRAND_ID','NAME_AR','NAME_EN'],
  _Snapshot:['KEY','BASELINE_JSON']
@@ -16,7 +17,7 @@ const codeOk=x=>/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(x)&&!['constructor','pr
 const brandOk=x=>codeOk(x)&&!x.endsWith('__2');
 const slotKey=(id,n)=>n===2?id+'__2':id;
 const modelKey=s=>trim(s).normalize('NFKC').toLowerCase().replace(/[\s-]+/g,'');
-const fieldsBy={Products:['GROUP_ID','CATEGORY_ID','MODEL','PRODUCT_NAME',...common], Competitors:['MODEL','PRODUCT_NAME',...common], Brands:['NAME_AR','NAME_EN']};
+const fieldsBy={Products:['GROUP_ID','CATEGORY_ID','MODEL','PRODUCT_NAME',...common,PRICE_SOURCE], Competitors:['MODEL','PRODUCT_NAME',...common], Brands:['NAME_AR','NAME_EN']};
 const allowedPricing=['VERIFIED','UNVERIFIED','OUT_OF_STOCK'];
 const key=(type,sku,b='',slot='')=>type==='Products'?'P:'+sku:type==='Brands'?'B:'+sku:'C:'+sku+':'+b+':'+slot;
 function catalog(base,s){
@@ -39,7 +40,7 @@ function data(x={},isComp=false){
  if(isComp){out.MODEL=x.model??'';out.PRODUCT_NAME=x.name??'';}
  return out;
 }
-const prod=(r,x)=>({...data(x),GROUP_ID:r?.[0]??'',CATEGORY_ID:r?.[1]??'',MODEL:r?.[3]??'',PRODUCT_NAME:r?.[4]??''});
+const prod=(r,x)=>({...data(x),PRICE_SOURCE:x?.priceSource??'',GROUP_ID:r?.[0]??'',CATEGORY_ID:r?.[1]??'',MODEL:r?.[3]??'',PRODUCT_NAME:r?.[4]??''});
 function brand(o){
  if(!o)return {};
  const p=String(o.n||'').split('|');
@@ -55,13 +56,14 @@ function workbookTabs(base,s,sp,groups,cats){
  ['٢ | الحذف','اكتب DELETE في ACTION. حذف صف Excel أو تركه فارغًا لا يمسح بيانات الموقع. لمسح خانة اختيارية بعينها اكتب [CLEAR].'],
  ['٣ | استبدال الموديل','لو هتغيّر موديل موجود لموديل آخر، اكتب REPLACE في ACTION وعدّل حقول الموديل الجديد. الحقول القديمة غير المعدلة لن تُنقل تلقائيًا.'],
  ['٤ | أعمدة التعريف','لا تغيّر SKU أو BRAND_ID أو SLOT في صف موجود. OUR_MODEL وBRAND في Competitors للقراءة فقط.'],
- ['٥ | السعر','PRICE_EGP بالجنيه. PRICE_DATE بصيغة YYYY-MM-DD. الأسعار الجديدة أو المعدّلة تحتاج سعرًا ورابطًا وتاريخًا وحالة VERIFIED لتدخل المقارنة؛ استخدم OUT_OF_STOCK عند نفاد المخزون أو UNVERIFIED عند عدم التأكد.'],
+ ['٥ | السعر','PRICE_EGP بالجنيه. PRICE_DATE بصيغة YYYY-MM-DD. للمنافسين: السعر الموثّق يحتاج رابطًا وتاريخًا. لأصنافنا في Products: استخدم رابط السعر أو اختر INTERNAL_PRICE_LIST في PRICE_SOURCE. الحالتان تحتاجان رقم السعر وتاريخه وحالة VERIFIED للمقارنة.'],
  ['٦ | المواصفات','استخدم تبويب Spec Guide لمعرفة معنى SPEC_1 إلى SPEC_10 حسب الفئة. اترك الخانة فارغة إن لم تعرفها.'],
  ['٧ | تعديل أصنافنا','تبويب Products يدعم التعديل والإضافة. للصنف الجديد: SKU فريد، GROUP_ID وCATEGORY_ID من Codes، MODEL والاسم. لن يتم حذف أصنافنا من الملف.'],
  ['٨ | الماركات','تبويب Brands يسمح بتعديل الاسم أو إضافة ماركة بـ BRAND_ID جديد (مثل cHitachi). بعدها أضف الصف المطلوب في Competitors، أو نزّل قالبًا حديثًا بعد الاستيراد.'],
  ['٩ | دورة التحديث','الأدمن ينزّل أحدث Excel من الموقع، يشارك الملف مع الفريق، ثم يرفع نسخة موحّدة ويؤكد المعاينة. لا تعدّل تبويب _Snapshot أو أسماء الأعمدة.'],
  ['١٠ | الصور','ضع رابط صورة HTTPS في IMAGE_URL. الصور المرفوعة سابقًا داخل الموقع تظل كما هي ما لم تضف رابطًا أو تكتب [CLEAR]؛ لن تظهر كروابط في الملف.'],
- ['١١ | المصادر','السعر من صفحة المنتج عند البائع؛ المواصفة من صفحة الموديل لدى الشركة المصنّعة إن أمكن. اضغط تأكيد فقط بعد مراجعة التغييرات.']];
+ ['١١ | المصادر','السعر من صفحة المنتج أو من قائمة الأسعار المعتمدة لأصنافنا. لتوثيق سعر من القائمة وإزالة رابط سابق، اكتب INTERNAL_PRICE_LIST في PRICE_SOURCE و[CLEAR] في PRICE_URL مع إبقاء VERIFIED وتاريخ السعر. اكتب URL في PRICE_SOURCE عند الرجوع لمصدر ويب.'],
+ ['١٢ | الملفات الأقدم','ملفات Excel السابقة تظل صالحة. لو كنت تعدل ملفًا قديمًا بالفعل، أضف PRICE_SOURCE كآخر عمود في Products فقط، أو ابدأ من ملف Excel الحالي من الموقع.']];
  const codes=[['TYPE','ID','English','العربية'],...Object.entries(groups).map(([k,z])=>['GROUP',k,z[0]+' '+z[2],z[1]+' '+z[3]]),...Object.entries(cats).map(([k,z])=>['CATEGORY',k,z[1],z[0]])];
  tabs._Snapshot.push(['PRICE_MAP_EXCEL','2']);
  function row(type,k,x,fixed){
@@ -80,7 +82,7 @@ function workbookTabs(base,s,sp,groups,cats){
 }
 function parsedRows(matrix,type){
  const heads=templates[type], cols=matrix?.[0]||[];
- if(cols[0]!==heads[0]||new Set(cols.filter(Boolean)).size!==cols.filter(Boolean).length||heads.some(h=>!cols.includes(h)))throw Error(type+': Missing or duplicate headers / عناوين الأعمدة غير مطابقة للقالب');
+ if(cols[0]!==heads[0]||new Set(cols.filter(Boolean)).size!==cols.filter(Boolean).length||heads.some(h=>h!==PRICE_SOURCE&&!cols.includes(h)))throw Error(type+': Missing or duplicate headers / عناوين الأعمدة غير مطابقة للقالب');
  return matrix.slice(1).map((values,i)=>({line:i+2, ...Object.fromEntries(heads.map(h=>[h,values[cols.indexOf(h)]]))})).filter(r=>heads.some(h=>trim(r[h])));
 }
 const errs={
@@ -95,6 +97,8 @@ const errs={
  url:'Use a valid HTTP(S) URL / استخدم رابط HTTP أو HTTPS صالح',
  price:'Enter a positive EGP amount / أدخل سعرًا موجبًا بالجنيه',
  date:'Use a valid date YYYY-MM-DD / اكتب تاريخًا بصيغة YYYY-MM-DD',
+ source:'Use URL or INTERNAL_PRICE_LIST / مصدر سعر صنفنا: URL أو INTERNAL_PRICE_LIST',
+ verifiedProduct:'VERIFIED needs price, a valid date and a URL or INTERNAL_PRICE_LIST / سعر صنفنا الموثّق يحتاج السعر والتاريخ ورابطًا أو قائمة أسعار داخلية',
  status:'Use VERIFIED, UNVERIFIED or OUT_OF_STOCK / حالة السعر غير صحيحة',
  spec:'This specification column is not used for this category / خانة المواصفة ليست لهذه الفئة',
  req:'Name and valid identifiers are required / الاسم والأكواد الأساسية مطلوبة',
@@ -115,6 +119,11 @@ function clean(col,x,serial){
  if(col.endsWith('_URL')&&s){try{const u=new URL(s);if(!/^https?:$/.test(u.protocol)||!u.hostname||u.username||u.password)throw Error();return s;}catch{throw Error(errs.url);}}
  if(col==='PRICE_EGP'&&s){const a=s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬,]/g,'').replace('٫','.');if(!/^\d+(\.\d{1,2})?$/.test(a)||!(+a>0&&+a<=1000000000))throw Error(errs.price);return +a;}
  if(col==='PRICE_DATE'&&s)return dateNorm(x,serial);
+ if(col===PRICE_SOURCE&&s){
+  const kind=s.toUpperCase();
+  if(kind!==INTERNAL&&kind!=='URL')throw Error(errs.source);
+  return kind;
+ }
  if(col==='PRICE_STATUS'&&s){if(!allowedPricing.includes(s.toUpperCase()))throw Error(errs.status);return s.toUpperCase();}
  return s;
 }
@@ -135,7 +144,7 @@ function plan(base,state,tabs,sp,groups,cats,serial){
  const rows=new Map(catalog(base,dataCopy).map(r=>[r[2],r]));
  const brands=new Map(dataCopy.comps.map(b=>[b.id,b]));
  const previous=(k)=>mark.get(k)||{};
- const sameField=(n,x,y)=>same(x,y)||(n==='PRICE_STATUS'&&trim(x).toUpperCase()===trim(y).toUpperCase());
+ const sameField=(n,x,y)=>same(x,y)||((n==='PRICE_STATUS'||n===PRICE_SOURCE)&&trim(x).toUpperCase()===trim(y).toUpperCase());
  function delta(type,r,k,current,replacing=false){
   const old=previous(k), changes={};
   for(const n of fieldsBy[type]){
@@ -152,11 +161,12 @@ function plan(base,state,tabs,sp,groups,cats,serial){
   }
   return changes;
  }
- function assign(x,changes,limit){
+ function assign(x,changes,limit,isProduct=false){
   const before=x.price;
   x.sp||={};
   for(const [col,y] of Object.entries(changes)){
-   if(own(props,col)){
+   if(col===PRICE_SOURCE&&isProduct){if(y===null)delete x.priceSource;else x.priceSource=y;}
+   else if(own(props,col)){
     if(col==='PRICE_STATUS'){x.priceStatus=y==='VERIFIED'?'verified':y==='OUT_OF_STOCK'?'out_of_stock':'unverified';continue;}
     if(y===null)delete x[props[col]];else x[props[col]]=y;
     if(col==='IMAGE_URL'){if(y===null)x.imageDisabled=true;else delete x.imageDisabled;}
@@ -170,9 +180,13 @@ function plan(base,state,tabs,sp,groups,cats,serial){
    if(!own(changes,'PRICE_STATUS'))x.priceStatus='unverified';
    if(x.price&&x.date&&x.priceStatus==='verified'){x.h||=[];x.h.push([x.date,x.price]);x.h=x.h.slice(-60);}
   }
-  if(['PRICE_EGP','PRICE_DATE','PRICE_URL','PRICE_STATUS'].some(k=>own(changes,k))){
-   if(x.priceStatus==='verified'&&!(x.price>0&&x.date&&x.site))throw Error(errs.verified);
-   if(x.priceStatus==='verified'){dateNorm(x.date,serial);clean('PRICE_URL',x.site,serial);}
+  if(['PRICE_EGP','PRICE_DATE','PRICE_URL','PRICE_STATUS',PRICE_SOURCE].some(k=>own(changes,k))){
+   const internal=isProduct&&x.priceSource===INTERNAL;
+   if(x.priceStatus==='verified'){
+    if(!(x.price>0&&x.date&&(x.site||internal)))throw Error(isProduct?errs.verifiedProduct:errs.verified);
+    dateNorm(x.date,serial);
+    if(x.site)clean('PRICE_URL',x.site,serial);
+   }
    if(!x.price&&!own(changes,'PRICE_STATUS'))delete x.priceStatus;
   }
  }
@@ -209,7 +223,20 @@ function plan(base,state,tabs,sp,groups,cats,serial){
       dataCopy.catalog||={}; dataCopy.catalog[sku]=a;
       if(!meta){dataCopy.items||=[];dataCopy.items.push({...a});}
      }
-     assign(x,c,sp[next.CATEGORY_ID].length);dataCopy.d[sku]=x;rows.set(sku,n);
+     // Retain explicit verified intent on own price edits when a valid observation
+     // date was supplied; do not silently overwrite a verification edited elsewhere.
+     if(own(c,'PRICE_EGP')&&c.PRICE_EGP!==null&&trim(r.PRICE_STATUS).toUpperCase()==='VERIFIED'){
+      if(!own(c,'PRICE_STATUS')){
+       if(old.PRICE_STATUS!=='VERIFIED')throw Error(errs.stale+' [PRICE_STATUS]');
+       c.PRICE_STATUS='VERIFIED';
+      }
+      if(!own(c,'PRICE_DATE')&&trim(r.PRICE_DATE)){
+       const date=dateNorm(r.PRICE_DATE,serial);
+       if(date!==old.PRICE_DATE)throw Error(errs.stale+' [PRICE_DATE]');
+       c.PRICE_DATE=date;
+      }
+     }
+     assign(x,c,sp[next.CATEGORY_ID].length,true);dataCopy.d[sku]=x;rows.set(sku,n);
      add(type,meta?'update':'add',sku,next.MODEL,'','',c,old);continue;
     }
     const b=trim(r.BRAND_ID), slot=Number(r.SLOT), act=trim(r.ACTION).toUpperCase(), k=key(type,sku,b,slot);
