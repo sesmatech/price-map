@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="price-map-release" content="2026-12-05-firestore-save">
+<meta name="price-map-release" content="2026-12-06-price-source">
 <title>Price Map · خريطة الأسعار</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap">
 <style>
@@ -140,6 +140,7 @@ body.pm-open,body.dialog-open{overflow:hidden}
  .top-actions:has(>#bl:not([hidden])):has(>#price-excel[hidden]):has(>#add-product[hidden])>#bl{min-width:0;padding-inline:8px}
 }
 
+.pm-price-source{display:block;color:var(--mut);font-size:clamp(11px,.27vw + 10px,14px);line-height:1.35;margin-top:5px}
 </style></head><body>
 <header id="top"><div class="top-inner">
 <div class="logo" aria-label="Price Map">Price<i>Map</i></div>
@@ -157,7 +158,7 @@ body.pm-open,body.dialog-open{overflow:hidden}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-auth-compat.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="excel-core.js"></script>
+<script src="excel-core.js?v=20261206-source"></script>
 
 <script>
 const RAW=[],EXCEL_BASE=[];
@@ -210,6 +211,7 @@ const hasData=x=>!!x&&!!(num(x.price)||(x.name||'').trim()||(x.model||'').trim()
 const slot2=id=>id+'__2';
 const photoModelKey=s=>String(s??'').normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const compPhotoAsset=(x,id)=>{const b=brandFor(id);return b&&x?.model?S.images?.competitors?.[b.id+'|'+photoModelKey(x.model)]:null;};
+const internalPriceSource=x=>x?.priceSource==='INTERNAL_PRICE_LIST'&&x?.price>0?excelMsg('قائمة الأسعار المعتمدة','Approved price list'):'';
 function compPhoto(x,id){
  if(!x||x.imageDisabled)return {src:'',remote:'',fallback:''};
  const asset=compPhotoAsset(x,id), saved=safeImage(x.img), remote=url(asset?.url);
@@ -277,7 +279,7 @@ $('ch').innerHTML=[['all',excelMsg('الكل','All'),pool.length],...cs.map(c=>[
 const searchKey=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'');
 const q=searchKey($('q').value),list=pool.filter(r=>(csel=='all'||r[1]==csel)&&(!q||r.slice(2).some(v=>searchKey(v).includes(q))));
 $('catalog-count').textContent=excelMsg(`عرض ${list.length} من ${RAW.length} صنف`,`Showing ${list.length} of ${RAW.length} items`);
-$('gd').innerHTML=list.map(r=>{const o=readRec(r[2]),u=url(o.site),im=imgOf(r[2],o);return `<article class="it" data-s="${esc(r[2])}" style="--c:${GR[r[0]][4]}"><div class="im">${im?`<img src="${esc(im)}" alt="${esc(r[3])}" loading="lazy" decoding="async" onerror="this.replaceWith('📦')">`:'📦'}</div><h2 dir="ltr">${esc(r[3])}</h2><p dir="auto">${esc(r[4])}</p><div class="item-foot"><span class="pr" dir="ltr">${fmt(o.price)}</span><span class="tag">${CAT[r[1]][lang=='ar'?0:1]}</span></div><button type="button" class="btn item-open" data-s="${esc(r[2])}" aria-label="${esc(excelMsg('قارن ','Compare ')+r[3])}">${excelMsg('عرض المقارنة','Compare')}</button>${u?`<a class="site-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-link>${t('visit')} ↗</a>`:''}</article>`}).join('')||`<div class="no-results"><b>${excelMsg('مفيش أصناف مطابقة','No matching products')}</b><p>${excelMsg('جرّب تغيير البحث أو الفلاتر.','Try changing the search or filters.')}</p></div>`;
+$('gd').innerHTML=list.map(r=>{const o=readRec(r[2]),u=url(o.site),im=imgOf(r[2],o);return `<article class="it" data-s="${esc(r[2])}" style="--c:${GR[r[0]][4]}"><div class="im">${im?`<img src="${esc(im)}" alt="${esc(r[3])}" loading="lazy" decoding="async" onerror="this.replaceWith('📦')">`:'📦'}</div><h2 dir="ltr">${esc(r[3])}</h2><p dir="auto">${esc(r[4])}</p><div class="item-foot"><span class="pr" dir="ltr">${fmt(o.price)}</span><span class="tag">${CAT[r[1]][lang=='ar'?0:1]}</span></div>${internalPriceSource(o)?`<span class="pm-price-source">${internalPriceSource(o)}</span>`:''}<button type="button" class="btn item-open" data-s="${esc(r[2])}" aria-label="${esc(excelMsg('قارن ','Compare ')+r[3])}">${excelMsg('عرض المقارنة','Compare')}</button>${u?`<a class="site-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-link>${t('visit')} ↗</a>`:''}</article>`}).join('')||`<div class="no-results"><b>${excelMsg('مفيش أصناف مطابقة','No matching products')}</b><p>${excelMsg('جرّب تغيير البحث أو الفلاتر.','Try changing the search or filters.')}</p></div>`;
 if(cur)pm()}
 function closeComparison(restore=true){
  const code=cur;cur=null;comparisonCode=null;compareBrand='all';includeEmpty=false;
@@ -304,7 +306,7 @@ let h=`<div class="pm-shell"><div class="bar"><div class="pm-identity"><button t
 ${!has.length?`<p class="pm-empty">${excelMsg('مفيش موديلات منافسة مسجّلة للصنف ده لسه.','No competitor models recorded for this item yet.')}</p>`:''}
 <div class="tw" id="pm-scroll" tabindex="0" role="region" aria-label="${excelMsg('جدول المقارنة، قابل للتمرير','Scrollable comparison table')}"><table><thead><tr><th class="metric" scope="col">${t('specs')}</th><th scope="col" class="our" style="background:${GR[r[0]][4]};color:#fff">${t('ours')}<br><small>${GR[r[0]][lang=='ar'?1:0]} ${GR[r[0]][lang=='ar'?3:2]}</small></th>${cs.map(c=>`<th scope="col">${esc(brandLabel(c))}<small class="col-model"><bdi>${esc(o.c[c.id]?.model||slotLabel(c.slot))}</bdi></small></th>`).join('')}</tr></thead><tbody>`;
 h+=row(t('img'),(x,k,id)=>{if(!k&&!hasData(x))return emp();const entry=k?{src:imgOf(cur,x)}:compPhoto(x,id), im=entry.src;const absent=!k&&x?.model?excelMsg('صورة غير موثّقة','No verified photo'):'—';return`<td class="${k}"><div class="product-image">${im?`<img src="${esc(im)}" alt="${esc(k?r[3]:(x?.model||t('img')))}" role="button" tabindex="0" aria-label="${esc(excelMsg('تكبير صورة ','Enlarge photo of ')+(k?r[3]:(x?.model||t('img'))))}" data-zoom="${esc(im)}" data-fallback="${esc(entry.fallback||'')}" data-unavailable="${esc(excelMsg('تعذّر عرض الصورة','Image unavailable'))}" decoding="async" loading="lazy" onerror="photoFailed(this)">`:esc(absent)}</div><button class="btn ed image-action" data-image="${k?'our':id}">${im?(lang=='ar'?'تغيير الصورة':'Change image'):(lang=='ar'?'إضافة صورة':'Add image')}</button></td>`});
-h+=row(t('price'),(x,k,id)=>{if(!x)return emp(id);const p=x.price||0,dl=!k&&!['unverified','out_of_stock'].includes(x.priceStatus)&&p&&o.price&&comparable(o)?(p-o.price)/o.price*100:null,u=url(x.site);return`<td class="${k} ${p&&!['unverified','out_of_stock'].includes(x.priceStatus)&&p==mn?'best':''}">${canEdit()?`<input class="pi" type="text" inputmode="decimal" dir="ltr" aria-label="${esc(t('price')+' '+(k?r[3]:x.model||id))}" data-p="${k?'our':esc(id)}" value="${p?priceText(p):''}" placeholder="0">`:`<span class="pm-price price-read" dir="ltr">${fmt(p)}</span>`}${u?`<br><a class="site-link" href="${esc(u)}" target="_blank" rel="noopener" data-link>${t('visit')}</a>`:''}${dl!=null?`<div class="dl ${dl>=0?'up':'dn'}">${dl>=0?'▲':'▼'} ${Math.abs(dl).toFixed(1)}% <small>${t('vs')}</small></div>`:''}${!['unverified','out_of_stock'].includes(x.priceStatus)&&p==mn&&prices.length>1?`<div class="dl up">★ ${t('cheap')}</div>`:''}${!comparable(x)&&p?`<div class="excel-flag">${x.priceStatus==='out_of_stock'?excelMsg('غير متاح','Out of stock'):excelMsg('سعر غير مؤكد','Price not verified')}</div>`:''}${spark(x.h)}</td>`});
+h+=row(t('price'),(x,k,id)=>{if(!x)return emp(id);const p=x.price||0,dl=!k&&!['unverified','out_of_stock'].includes(x.priceStatus)&&p&&o.price&&comparable(o)?(p-o.price)/o.price*100:null,u=url(x.site);return`<td class="${k} ${p&&!['unverified','out_of_stock'].includes(x.priceStatus)&&p==mn?'best':''}">${canEdit()?`<input class="pi" type="text" inputmode="decimal" dir="ltr" aria-label="${esc(t('price')+' '+(k?r[3]:x.model||id))}" data-p="${k?'our':esc(id)}" value="${p?priceText(p):''}" placeholder="0">`:`<span class="pm-price price-read" dir="ltr">${fmt(p)}</span>`}${u?`<br><a class="site-link" href="${esc(u)}" target="_blank" rel="noopener" data-link>${t('visit')}</a>`:''}${k&&internalPriceSource(x)?`<small class="pm-price-source">${internalPriceSource(x)}</small>`:''}${dl!=null?`<div class="dl ${dl>=0?'up':'dn'}">${dl>=0?'▲':'▼'} ${Math.abs(dl).toFixed(1)}% <small>${t('vs')}</small></div>`:''}${!['unverified','out_of_stock'].includes(x.priceStatus)&&p==mn&&prices.length>1?`<div class="dl up">★ ${t('cheap')}</div>`:''}${!comparable(x)&&p?`<div class="excel-flag">${x.priceStatus==='out_of_stock'?excelMsg('غير متاح','Out of stock'):excelMsg('سعر غير مؤكد','Price not verified')}</div>`:''}${spark(x.h)}</td>`});
 h+=row(t('name'),(x,k,id)=>x?`<td class="${k}">${esc(k?r[4]||r[3]:x.name)||'—'}${k?ed('our'):ed(id)}</td>`:addSlot(id));
 h+=row(t('model'),(x,k,id)=>x?`<td class="ltr ${k}"><b>${esc(k?r[3]:x.model)}</b></td>`:emp(id));
 F.forEach((f,i)=>h+=row(sp(f),(x,k,id)=>{if(!x)return emp(id);const u=f.endsWith('|Country of Origin')?url(x.originSite):'';return `<td class="${k}" dir="auto">${esc(x.sp&&x.sp[i])||'—'}${u?`<br><a class="site-link" href="${esc(u)}" target="_blank" rel="noopener" data-link>${lang==='ar'?'مصدر بلد المنشأ':'Origin source'}</a>`:''}</td>`;}));
@@ -411,6 +413,7 @@ else if(T.id=='pce'){if(canAdminEdit())openCompEditor()}
 else if(T.id=='pb'){closeComparison();}
 else if(T.id=='pa'){if(!canEdit())return;mod(`<h3>${t('add')}</h3><label>${t('cn')} (ar | en)</label><input id="cn" placeholder="هيتاشي|Hitachi"><div style="display:flex;gap:8px;margin-top:14px"><button class="btn p" id="ok">${t('save')}</button><button class="btn" id="no">${t('cancel')}</button></div>`);$('no').onclick=close;$('ok').onclick=()=>{const v=$('cn').value.trim();if(v&&canEdit()){S.comps.push({id:'c'+Date.now(),n:v});save();close();pm()}}}
 else if(T.id=='px'){const r=RAW.find(x=>x[2]==cur),o=rec(cur),cc=compsFor(cur),a=[['',t('ours'),...cc.map(c=>brandLabel(c)+' · '+slotLabel(c.slot))],[t('name'),r[4]||r[3],...cc.map(c=>(o.c[c.id]||{}).name||'')],[t('model'),r[3],...cc.map(c=>(o.c[c.id]||{}).model||'')],[t('price'),o.price||'',...cc.map(c=>(o.c[c.id]||{}).price||'')],...SP[r[1]].map((f,i)=>[sp(f),(o.sp||{})[i]||'',...cc.map(c=>((o.c[c.id]||{}).sp||{})[i]||'')]),[t('date'),o.date||'',...cc.map(c=>(o.c[c.id]||{}).date||'')],[t('img'),o.img&&!o.img.startsWith('data')?o.img:'',...cc.map(c=>{const m=(o.c[c.id]||{}).img;return m&&!m.startsWith('data')?m:''})]];
+if(internalPriceSource(o))a.push([excelMsg('مصدر السعر المعتمد','Verified price source'),internalPriceSource(o),...cc.map(()=> '')]);
 if([o,...cc.map(c=>o.c[c.id])].some(x=>x?.note))a.push([lang=='ar'?'ملاحظات الرصد':'Price notes',o.note?.[lang=='ar'?0:1]||'',...cc.map(c=>o.c[c.id]?.note?.[lang=='ar'?0:1]||'')]);a.push([lang=='ar'?'رابط المصدر':'Source URL',o.site||'',...cc.map(c=>o.c[c.id]?.site||'')]);if(cc.some(c=>o.c[c.id]?.extraSite))a.push([lang=='ar'?'رابط المصدر التاني':'Second source URL','',...cc.map(c=>o.c[c.id]?.extraSite||'')]);
 if(o.originSite)a.push([lang==='ar'?'مصدر بلد المنشأ':'Origin source',o.originSite,...cc.map(()=> '')]);if(o.specSite||cc.some(c=>o.c[c.id]?.specSite))a.push([lang==='ar'?'مصدر المواصفات الإضافية':'Additional specification source',o.specSite||'',...cc.map(c=>o.c[c.id]?.specSite||'')]);
 const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=a[0].map((_,i)=>({wch:i?22:20}));if(lang=='ar')wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'Price Map');XLSX.writeFile(wb,r[3].replace(/[^\w.-]/g,'-')+'.xlsx',{bookSST:true})}
@@ -438,7 +441,7 @@ function downloadExcelMaster(){
  const wb=XLSX.utils.book_new();
  for(const [tab,table] of Object.entries(excelTabs())){
   const ws=XLSX.utils.aoa_to_sheet(table);
-  ws['!cols']=table[0].map(h=>({wch:tab==='Instructions'?(h==='التعليمات'?105:34):h.includes('URL')||h.includes('NOTE')?42:h.includes('NAME')?32:h==='SKU'?27:h==='SLOT'?11:20}));
+  ws['!cols']=table[0].map(h=>({wch:tab==='Instructions'?(h==='التعليمات'?105:34):h.includes('URL')||h.includes('NOTE')?42:h==='PRICE_SOURCE'?26:h.includes('NAME')?32:h==='SKU'?27:h==='SLOT'?11:20}));
   if(['Products','Competitors','Brands'].includes(tab))ws['!autofilter']={ref:ws['!ref']};
   XLSX.utils.book_append_sheet(wb,ws,tab);
  }
@@ -489,6 +492,7 @@ function openPriceExcel(){
  mod(`<h3>${tx('استيراد المنافسين من Excel','Import Competitors from Excel')}</h3>
  <p>${tx('نزّل أحدث نسخة للفريق. تعديل الخلايا الفارغة لا يحذف شيئًا؛ اكتب DELETE لحذف منافس، ثم راجع التغييرات هنا قبل الحفظ.','Download a fresh copy for your team. Blanks never delete; type DELETE for a competitor, then preview here before applying.')}</p>
  <p class="excel-guide">${tx('لو بتستخدم نسخة التحديث لأول مرة، اختار الملف الموحد من مجلد Data:','For this update, select the master workbook from the Data folder:')} <code dir="ltr">${PM_MASTER_FILE}</code></p>
+ <p class="excel-guide">${tx('لأصنافنا فقط: استخدم رابط سعر، أو اكتب INTERNAL_PRICE_LIST في PRICE_SOURCE لو السعر من القائمة المعتمدة. امسح الرابط القديم بـ [CLEAR] وسيب VERIFIED مع السعر وتاريخه.','Our products only: provide a price URL, or select INTERNAL_PRICE_LIST under PRICE_SOURCE. Use [CLEAR] to remove an old URL while keeping VERIFIED, the price, and its date.')}</p>
  <div class="excel-buttons"><button class="btn" id="excel-download">${tx('تنزيل ملف Excel الحالي','Download current Excel')}</button>
  <label for="excel-file">${tx('اختر ملف XLSX','Choose an XLSX file')}</label><input id="excel-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
  <div id="excel-preview" role="status" aria-live="polite"></div>
